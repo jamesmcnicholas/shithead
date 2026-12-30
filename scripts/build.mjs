@@ -1,0 +1,10 @@
+import {readFile,writeFile,mkdir,rm,cp,readdir} from 'node:fs/promises';
+const assets={};for(const f of await readdir('client'))if(!f.endsWith('package.json'))assets['/'+f]=await readFile('client/'+f,'utf8');
+assets['/solo.html']=assets['/index.html'];
+assets['/']=assets['/rooms.html'];
+const source=(await Promise.all(['client/engine.js','client/room-engine.js','worker/cloud-rooms.js','worker/index.js'].map(f=>readFile(f,'utf8')))).join('\n');
+await rm('dist',{recursive:true,force:true});await mkdir('dist/server',{recursive:true});
+const bundle='const ASSETS='+JSON.stringify(assets)+';\n'+source;
+await writeFile('dist/server/index.js',bundle);
+await writeFile('worker.js',bundle);
+await cp('drizzle','dist/drizzle',{recursive:true});

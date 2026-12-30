@@ -1,0 +1,74 @@
+.mode-links{display:flex;align-items:center;justify-content:center;gap:12px}.mode-links a{text-decoration:none}.room-app [hidden]{display:none!important}.solo{text-decoration:none;font-size:15px}.room-panel{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:24px;margin-top:25px}.room-panel h1{font-size:38px;letter-spacing:-2px;line-height:1.05;margin:10px 0}.room-panel p{color:var(--muted);line-height:1.5;margin:0 0 22px}.room-panel label{display:block;color:var(--muted);font-size:14px;margin-top:14px;margin-bottom:8px}.room-panel input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:12px;padding:13px;font:inherit;outline:none}.room-panel input:focus{border-color:var(--accent)}.code{text-transform:uppercase;letter-spacing:5px;font-weight:800}.room-code{color:var(--accent);font-variant-numeric:tabular-nums}.room-panel .hint{font-size:13px;margin:18px 0 0}.lobby-players{display:grid;gap:10px;margin:24px 0}.lobby-row{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:10px 0}.lobby-row small{margin-left:auto;color:var(--muted);font-size:12px}.lobby-row button{background:none;border:1px solid var(--line);border-radius:8px;color:var(--muted);padding:6px}#notice{color:var(--accent);font-size:13px;text-align:center;margin:3px 0;min-height:18px}#game{display:flex;flex:1;flex-direction:column;gap:12px}.opponents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.opponents.one{grid-template-columns:1fr}.opponent-seat{padding:6px;border-radius:10px;border:1px solid transparent;min-width:0}.opponent-seat.active{border-color:#87944c;background:#e8fa8807}.opponent-seat.out{opacity:.55}.opponent-seat .person{gap:7px}.opponent-seat .person b{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.opponent-seat .avatar{width:27px;height:27px;font-size:13px;flex:none}.opponent-seat .table-cards{gap:4px;min-height:44px;margin:4px 0}.opponent-seat .table-stack{width:33px;height:46px}.opponent-seat .table-stack .card.small,.opponent-seat .table-stack .card-back{width:30px;height:43px;border-radius:4px}.opponent-seat .card.small .suit{font-size:19px}.opponent-seat .card.small .corner{font-size:9px;top:3px;left:3px}.opponent-seat .card.small .corner span{font-size:7px;margin-top:1px}.opponent-seat .card.small .corner.bottom{top:auto;left:auto;bottom:3px;right:3px}.opponent-seat .op-hand{margin-top:3px;height:12px}.opponent-seat .op-hand .card-back{width:15px;height:19px}.opponent-seat .op-hand .card-back span{display:none}.room-table{gap:9px;min-height:380px}.room-table .middle{min-height:150px}.room-table .player .table-cards{margin-bottom:5px}.room-table .hand{min-height:95px}.room-table .event{min-height:20px}.room-table .table-cards{overflow:visible}.room-table .hand,.opponent-seat .op-hand{max-width:100%}.room-table .turn-pill{font-size:9px}@media(max-width:370px){.room-panel{padding:18px}.room-table{padding:10px}.center-grid{gap:19px}.opponent-seat .person b{max-width:90px}}
+
+.room-table{gap:8px}
+.opponent-seat .person{gap:5px;min-height:26px}
+.opponent-seat .person b{max-width:none}
+.opponent-seat .person>div:not(.avatar){gap:6px}
+.opponent-seat .avatar{flex:0 0 24px;width:24px;height:24px;font-size:11px}
+.opponents:not(.one) .person small{font-size:11px}
+@media(max-width:440px){.opponents:not(.one) .person>.avatar{display:none}.opponents:not(.one) .person>div:not(.avatar){gap:4px}.opponents:not(.one) .person b{font-size:12px}.opponents:not(.one) .person small{font-size:10px}}
+
+.room-table .middle{min-height:132px}
+#notice:empty{display:none}
+
+/* Small unread marker; no additional game-table height. */
+.log-handle .unread-dot,.tab-chat-dot{width:8px;height:8px;border-radius:50%;background:#f05c5c;box-shadow:0 0 0 2px #252a24}
+.log-handle .unread-dot{position:absolute;right:2px;top:5px}
+.tab-chat-dot{display:inline-block;margin-left:7px;vertical-align:middle}
+.tab-chat-dot[hidden],.unread-dot[hidden]{display:none!important}
+#rejoinHint{margin:6px 0 18px}
+
+/* The local player remains at six o'clock. Next seat is at their left,
+   then across the top and down the right (clockwise from the local seat). */
+.opponents[data-seats="1"]{grid-template-columns:1fr}
+.opponents[data-seats="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opponents[data-seats="3"],.opponents[data-seats="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opponents[data-seats="3"]>.opponent-seat:nth-child(1),
+.opponents[data-seats="4"]>.opponent-seat:nth-child(1){grid-column:1;grid-row:2}
+.opponents[data-seats="3"]>.opponent-seat:nth-child(2){grid-column:1/-1;grid-row:1;width:50%;justify-self:center}
+.opponents[data-seats="3"]>.opponent-seat:nth-child(3){grid-column:2;grid-row:2}
+.opponents[data-seats="4"]>.opponent-seat:nth-child(2){grid-column:1;grid-row:1}
+.opponents[data-seats="4"]>.opponent-seat:nth-child(3){grid-column:2;grid-row:1}
+.opponents[data-seats="4"]>.opponent-seat:nth-child(4){grid-column:2;grid-row:2}
+.direction-mark{color:var(--muted);font-size:15px;line-height:1;vertical-align:-1px;margin-left:4px}
+
+/* Match the small opponent stacks, even in a full five-player room. */
+.opponent-seat .table-cards{width:fit-content;max-width:100%;min-width:min(100%,108px);margin:7px auto 2px;padding:3px 4px 4px;gap:3px;border-radius:8px}
+.room-table .player .table-cards{margin:9px auto 8px}
+
+/* Room-scoped losses, inline with names; no extra header row. */
+.loss-badge{display:inline-grid;place-items:center;align-self:center;flex:none;min-width:19px;height:19px;border:1px solid #5b6558;border-radius:999px;padding:0 3px;color:var(--muted);font-size:11px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.loss-badge.has-loss{color:#f29b9b;border-color:#9c5656;background:#50303044}
+@media(max-width:440px){.loss-badge{min-width:17px;height:17px;font-size:10px;padding:0 2px}.opponents:not(.one) .person>div:not(.avatar){gap:3px}}
+
+.opponent-seat .table-cards.round-revealed>.card.small{width:30px;height:43px;border-radius:4px}
+
+/* Public/private choices and the compact, guest-first directory. */
+.room-visibility{border:0;padding:0;margin:15px 0 0;display:flex;gap:8px}
+.room-visibility legend{font-size:13px;color:var(--muted);padding:0;margin-bottom:6px}
+.room-panel .room-visibility label{position:relative;margin:0;flex:1;cursor:pointer}
+.room-visibility input{position:absolute;opacity:0;width:1px;height:1px;padding:0}
+.room-visibility span{display:block;border:1px solid var(--line);border-radius:10px;text-align:center;padding:11px 7px;font-weight:750;font-size:14px;color:var(--muted)}
+.room-visibility input:checked+span{border-color:var(--accent);color:var(--accent);background:#e8fa8809}
+.room-visibility input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.room-panel .visibility-help{font-size:12px;margin:7px 0 0;color:var(--muted);line-height:1.4}
+.room-directory{border-top:1px solid var(--line);margin-top:23px;padding-top:13px}
+.directory-head{display:flex;align-items:center;justify-content:space-between}
+.directory-refresh{background:transparent;border:1px solid var(--line);border-radius:9px;color:var(--text);font-size:21px;width:36px;height:36px}
+.directory-refresh:disabled{opacity:.5}
+.directory-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:10px 0}
+.directory-row:first-child{border-top:0}
+.directory-row div{min-width:0}
+.directory-row b{display:block;overflow-wrap:anywhere;font-size:15px}
+.directory-row small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.directory-join{flex:none;padding:8px 16px;min-height:37px;font-size:14px}
+.room-directory .hint{margin:8px 0 0}
+.lobby-visibility{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:12px}
+.lobby-visibility .subtle{color:var(--accent);font-weight:750;padding:8px 0 8px 13px;font-size:13px}
+.lobby-visibility [hidden]{display:none}
+.invite-actions{display:flex;gap:8px}
+.invite-actions button{flex:1;font-size:14px;padding:10px 6px}
+#connect h1{font-size:clamp(26px,7vw,34px);letter-spacing:-1.2px}
+.room-choice + .room-choice{border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.room-choice > label:first-child,#playerName label{margin-top:0}
+.solo-choice{display:block;text-align:center;text-decoration:none;margin-top:0}

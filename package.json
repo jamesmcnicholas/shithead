@@ -1,0 +1,10 @@
+{
+  "name": "shithead",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node test.cjs && node --test test-room.mjs test-cloud.mjs",
+    "dev": "node scripts/dev.mjs"
+  }
+}
