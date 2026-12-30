@@ -1,0 +1,17 @@
+{
+  "name": "shithead",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": true,
+  "no_bundle": true,
+  "find_additional_modules": false,
+  "preview_urls": false,
+  "observability": {"enabled": true, "logs": {"enabled": true}},
+  "routes": [{"pattern": "shithead.jamesmcnicholas.co.uk", "custom_domain": true}],
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "shithead",
+    "database_id": "cfdb59e8-bfa8-47bb-8268-1fc3d16b4450",
+    "migrations_dir": "drizzle"
+  }]
+}
