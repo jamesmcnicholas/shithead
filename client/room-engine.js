@@ -4,13 +4,19 @@ const E=root.Shithead||(typeof require==='function'?require('./engine.js'):null)
 const rank=c=>c.r, total=E.total;
 const sort=a=>a.sort((a,b)=>a.r-b.r||E.SUITS.indexOf(a.s)-E.SUITS.indexOf(b.s));
 const rand=()=>{if(globalThis.crypto?.getRandomValues)return crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;return Math.random()};
-function create(names,rng=rand,input=E.DEFAULT_CONFIG,losses=[]){
- if(names.length<2||names.length>5)throw Error('2–5 players required');
- const stock=E.deck();for(let i=stock.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[stock[i],stock[j]]=[stock[j],stock[i]]}
+const MAX_PLAYERS=10, DEFAULT_DEAL=Object.freeze({decks:1,handSize:3,tableSize:3});
+const validDeal=d=>!!d&&[1,2].includes(d.decks)&&[1,2,3].includes(d.handSize)&&[1,2,3].includes(d.tableSize);
+const dealOf=g=>g?.deal||DEFAULT_DEAL;
+const dealStats=(d,n)=>({required:n*(d.handSize+2*d.tableSize),remaining:52*d.decks-n*(d.handSize+2*d.tableSize)});
+const fitsDeal=(d,n)=>validDeal(d)&&Number.isInteger(n)&&n>=2&&n<=MAX_PLAYERS&&dealStats(d,n).remaining>=0;
+function create(names,rng=rand,input=E.DEFAULT_CONFIG,losses=[],deal=DEFAULT_DEAL){
+ if(!fitsDeal(deal,names.length))throw Error('The deal does not fit the number of players');
+ deal={decks:deal.decks,handSize:deal.handSize,tableSize:deal.tableSize};
+ const stock=E.deck(deal.decks);for(let i=stock.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[stock[i],stock[j]]=[stock[j],stock[i]]}
  const players=names.map((name,i)=>({name,hand:[],up:[],down:[],ready:false,losses:Number.isSafeInteger(losses[i])&&losses[i]>=0?losses[i]:0}));
- for(const z of ['down','up','hand'])for(let j=0;j<3;j++)for(const p of players)p[z].push(stock.pop());
+ for(const z of ['down','up','hand'])for(let j=0;j<(z==='hand'?deal.handSize:deal.tableSize);j++)for(const p of players)p[z].push(stock.pop());
  for(const p of players){sort(p.hand);sort(p.up)}
- return {players,stock,pile:[],burned:[],turn:0,direction:1,config:E.normalizeConfig(input),phase:'setup',rulesRev:0,winner:null,loser:null,finished:[],moves:0,rev:0,last:'Swap starting cards, then tap Ready.',seen:{},events:[],lastMove:null}
+ return {players,deal,stock,pile:[],burned:[],turn:0,direction:1,config:E.normalizeConfig(input),phase:'setup',rulesRev:0,winner:null,loser:null,finished:[],moves:0,rev:0,last:'Swap starting cards, then tap Ready.',seen:{},events:[],lastMove:null}
 }
 const zone=(g,i)=>E.zone(g,i);
 const cards=(g,i)=>g.players[i][zone(g,i)];
@@ -29,7 +35,15 @@ function canPlay(g,i,ids){
 function options(g,i){if(g.phase!=='play'||!live(g,i)||zone(g,i)==='down')return [];
  const groups={};for(const c of cards(g,i))(groups[c.r]??=[]).push(c.id);return Object.values(groups).filter(ids=>canPlay(g,i,ids))
 }
-function repeat(g){if(g.phase!=='play')return;const k=JSON.stringify([g.turn,g.direction,g.stock.map(c=>c.id),g.pile.map(c=>c.id),g.players.map(p=>[p.hand.map(c=>c.id),p.up.map(c=>c.id),p.down.map(c=>c.id)])]);g.seen[k]=(g.seen[k]||0)+1;if(g.seen[k]>=5){g.phase='done';emit(g,'Stalemate. The position repeated five times.');}}
+// Encode two-deck positions compactly and losslessly so long rounds do not
+// make the persisted room exceed D1's row size. Old games retain their keys.
+function positionKey(g){
+ const zones=[g.stock,g.pile,...g.players.flatMap(p=>[p.hand,p.up,p.down])];
+ if(dealOf(g).decks===1)return JSON.stringify([g.turn,g.direction,g.stock.map(c=>c.id),g.pile.map(c=>c.id),g.players.map(p=>[p.hand.map(c=>c.id),p.up.map(c=>c.id),p.down.map(c=>c.id)])]);
+ const encode=c=>String.fromCharCode(256+E.SUITS.indexOf(c.s)*13+(c.r-2)+(c.id.endsWith('@2')?52:0));
+ return g.turn+':'+g.direction+':'+zones.map(z=>z.map(encode).join('')).join('|');
+}
+function repeat(g){if(g.phase!=='play')return;const k=positionKey(g);g.seen[k]=(g.seen[k]||0)+1;if(g.seen[k]>=5){g.phase='done';emit(g,'Stalemate. The position repeated five times.');}}
 function finish(g,i){
  if(total(g.players[i])===0&&live(g,i)){
   g.finished.push(i);if(g.winner===null)g.winner=i;
@@ -52,7 +66,7 @@ function play(g,i,ids){
  const blindIndex=z==='down'?p.down.findIndex(c=>c.id===ids[0]):null;
  p[z]=p[z].filter(c=>!ids.includes(c.id));
  if(z==='down'&&!E.legalRank(g,r)&&!E.fourOverride(g,r,1))return pick(g,i,cs,false,blindIndex);
- g.pile.push(...cs);while(g.stock.length&&p.hand.length<3)p.hand.push(g.stock.pop());sort(p.hand);g.moves++;
+ g.pile.push(...cs);while(g.stock.length&&p.hand.length<dealOf(g).handSize)p.hand.push(g.stock.pop());sort(p.hand);g.moves++;
  if(four||effect.burn){const burned=g.pile.slice(-2),n=g.pile.length;g.burned.push(...g.pile);g.pile=[];g.turn=i;emit(g,p.name+(opening?' opened with ':jump?' jumped in with ':' played ')+cs.map(c=>E.label(c.r)+c.s).join(' ')+' · burned '+n+' card'+(n===1?'':'s')+' · '+(four?'four of a kind':E.label(r))+'.',{kind:'burn',player:i,cards:cs,burned,blindIndex})}
  else{if(effect.reverse)g.direction=-(g.direction||1);g.turn=effect.again?i:effect.skip?skipNext(g,i,cs.length):next(g,i);const hint=E.effectHint(r,config,cs.length);emit(g,p.name+(opening?' opened with ':' played ')+cs.map(c=>E.label(c.r)+c.s).join(' ')+(hint?' · '+hint:'')+'.',{kind:'play',player:i,cards:cs,blindIndex})}
  finish(g,i);return true
@@ -94,15 +108,15 @@ function remoteAction(g,i,m){
  if(a.type==='play'&&g.phase==='play'&&g.openingRank==null&&g.turn!==i&&canPlay(g,i,a.ids))return action(g,i,a);
  return false
 }
-function nextRound(g,rng=rand,input=E.configOf(g)){if(g.phase!=='done')return null;return create(g.players.map(p=>p.name),rng,input,g.players.map(p=>p.losses||0))}
+function nextRound(g,rng=rand,input=E.configOf(g),deal=dealOf(g)){if(g.phase!=='done'||!fitsDeal(deal,g.players.length))return null;return create(g.players.map(p=>p.name),rng,input,g.players.map(p=>p.losses||0),deal)}
 function view(g,i){
  const p=g.players[i],z=zone(g,i);
  // The failed blind card joins only its owner's private hand. Other seats
  // receive the public pile + count, but never the rank, suit or card ID.
  const move=g.lastMove;
  const lastMove=move?.kind==='pickup'&&!move.faceUp&&move.extra?.length&&move.player!==i?{...move,extra:[]}:move;
- return {phase:g.phase,rev:g.rev,rulesRev:g.rulesRev||0,turn:g.turn,countdownUntil:g.phase==='countdown'?g.countdownUntil:null,playToken:g.phase==='play'?g.playToken??null:null,config:E.configOf(g),direction:g.direction||1,openingRank:g.openingRank??null,openingRelay:!!g.openingRelay,me:i,stock:g.stock.length,burned:g.burned.length,burnedCards:g.burned.slice(-2),pile:g.pile.slice(-2),pileCount:g.pile.length,constraint:E.constraint(g),last:g.last,lastMove,finished:g.finished,loser:g.loser,winner:g.winner,players:g.players.map((p,j)=>({name:p.name,losses:p.losses||0,handCount:p.hand.length,up:p.up,downCount:p.down.length,...(g.phase==='done'?{revealedDown:p.down.slice()}:{}),ready:p.ready,total:total(p),out:!live(g,j)})),hand:p.hand.slice(),zone:z,options:options(g,i),minPlay:options(g,i).map(ids=>{for(let n=1;n<=ids.length;n++)if(canPlay(g,i,ids.slice(0,n)))return n;return ids.length}),canPickup:canPickup(g,i),canFailUp:canFailUp(g,i),canBlind:g.phase==='play'&&g.turn===i&&z==='down'&&live(g,i),events:g.events}
+ return {deal:dealOf(g),phase:g.phase,rev:g.rev,rulesRev:g.rulesRev||0,turn:g.turn,countdownUntil:g.phase==='countdown'?g.countdownUntil:null,playToken:g.phase==='play'?g.playToken??null:null,config:E.configOf(g),direction:g.direction||1,openingRank:g.openingRank??null,openingRelay:!!g.openingRelay,me:i,stock:g.stock.length,burned:g.burned.length,burnedCards:g.burned.slice(-2),pile:g.pile.slice(-2),pileCount:g.pile.length,constraint:E.constraint(g),last:g.last,lastMove,finished:g.finished,loser:g.loser,winner:g.winner,players:g.players.map((p,j)=>({name:p.name,losses:p.losses||0,handCount:p.hand.length,up:p.up,downCount:p.down.length,...(g.phase==='done'?{revealedDown:p.down.slice()}:{}),ready:p.ready,total:total(p),out:!live(g,j)})),hand:p.hand.slice(),zone:z,options:options(g,i),minPlay:options(g,i).map(ids=>{for(let n=1;n<=ids.length;n++)if(canPlay(g,i,ids.slice(0,n)))return n;return ids.length}),canPickup:canPickup(g,i),canFailUp:canFailUp(g,i),canBlind:g.phase==='play'&&g.turn===i&&z==='down'&&live(g,i),events:g.events}
 }
-root.RoomGame={create,nextRound,configure,canPlay,action,begin,remoteAction,view,options,zone};
+root.RoomGame={MAX_PLAYERS,DEFAULT_DEAL,validDeal,dealOf,dealStats,fitsDeal,create,nextRound,configure,canPlay,action,begin,remoteAction,view,options,zone};
 if(typeof module!=='undefined')module.exports=root.RoomGame;
 })(globalThis);
