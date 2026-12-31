@@ -8,7 +8,7 @@ function cloudLobby(s){return s.members.map((p,i)=>({id:p.id,name:p.name,host:p.
 function cloudView(s,index,seq){
  const v=s.game?CG.view(s.game,index):null;
  if(v){v.roundId=s.roundId;v.openingRelay=false}
- return {kind:'state',seq,view:v,lobby:cloudLobby(s),publicRoom:s.publicRoom===true,config:s.config,chat:s.chat,ack:null}
+ return {kind:'state',seq,view:v,lobby:cloudLobby(s),publicRoom:s.publicRoom===true,config:s.config,deal:s.deal||CG.DEFAULT_DEAL,capacity:CG.MAX_PLAYERS,chat:s.chat,ack:null}
 }
 function cloudResponse(s,index,seq,extra={}){return reply({...extra,snapshot:cloudView(s,index,seq)})}
 async function cloudLoad(db,c){return db.prepare('SELECT cloud_state,cloud_rev,created,cloud_listed_at FROM rooms WHERE code=? AND cloud_state IS NOT NULL AND created>?').bind(c,now()-cloudTTL).first()}
@@ -24,12 +24,15 @@ function cloudApply(s,i,m){
  }else if(a.type==='configure'){
   if(!p.host||g&&!['setup','done'].includes(g.phase)||g&&m.roundId!==s.roundId)return false;
   const config=CE.normalizeConfig(a.config);s.config=config;if(g?.phase==='setup')CG.configure(g,config);
- }else if(a.type==='deal'){
-  if(!p.host||g||s.members.length<2)return false;
-  s.roundId=token();s.game=CG.create(s.members.map(p=>p.name),undefined,s.config);
+ }else if(a.type==='configureDeal'){
+   if(!p.host||g&&g.phase!=='done'||g&&m.roundId!==s.roundId||!CG.validDeal(a.deal))return false;
+   s.deal={decks:a.deal.decks,handSize:a.deal.handSize,tableSize:a.deal.tableSize};
+  }else if(a.type==='deal'){
+  if(!p.host||g||!CG.fitsDeal(s.deal||CG.DEFAULT_DEAL,s.members.length))return false;
+  s.roundId=token();s.game=CG.create(s.members.map(p=>p.name),undefined,s.config,[],s.deal||CG.DEFAULT_DEAL);
  }else if(a.type==='again'){
-  if(!p.host||g?.phase!=='done'||m.roundId!==s.roundId)return false;
-  s.game=CG.nextRound(g,undefined,s.config);s.roundId=token();
+  if(!p.host||g?.phase!=='done'||m.roundId!==s.roundId||!CG.fitsDeal(s.deal||CG.dealOf(g),s.members.length))return false;
+  s.game=CG.nextRound(g,undefined,s.config,s.deal||CG.dealOf(g));s.roundId=token();
  }else if(a.type==='chat'){
   if(!g||m.roundId!==s.roundId)return false;
   const text=String(a.text||'').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,240);
@@ -52,13 +55,13 @@ async function cloudApi(db,op,b){
  if(op==='cloud-list'){
   // Only the explicitly listed, currently open public rooms. Never select tokens,
   // snapshots, private codes, or chat from the room record.
-  const rows=await db.prepare('SELECT code,name,cloud_count FROM rooms WHERE cloud_public=1 AND locked=0 AND cloud_count BETWEEN 1 AND 4 AND cloud_listed_at>? AND cloud_state IS NOT NULL ORDER BY cloud_listed_at DESC LIMIT 30').bind(now()-directoryTTL).all();
-  return reply({rooms:rows.results.map(r=>({code:r.code,hostName:r.name,players:r.cloud_count,capacity:5}))})
+  const rows=await db.prepare('SELECT code,name,cloud_count FROM rooms WHERE cloud_public=1 AND locked=0 AND cloud_count BETWEEN 1 AND ? AND cloud_listed_at>? AND cloud_state IS NOT NULL ORDER BY cloud_listed_at DESC LIMIT 30').bind(CG.MAX_PLAYERS-1,now()-directoryTTL).all();
+  return reply({rooms:rows.results.map(r=>({code:r.code,hostName:r.name,players:r.cloud_count,capacity:CG.MAX_PLAYERS}))})
  }
  if(op==='cloud-create'){
   await db.prepare('DELETE FROM rooms WHERE cloud_state IS NOT NULL AND created<?').bind(now()-cloudTTL).run();
   for(let i=0;i<5;i++){
-   const c=code(),p=cloudSeat(b.name,true),s={members:[p],config:CE.normalizeConfig(b.config),game:null,roundId:null,chat:[],publicRoom:b.publicRoom===true};
+   const c=code(),p=cloudSeat(b.name,true),s={members:[p],config:CE.normalizeConfig(b.config),deal:{...CG.DEFAULT_DEAL},game:null,roundId:null,chat:[],publicRoom:b.publicRoom===true};
    const q=await db.prepare('INSERT OR IGNORE INTO rooms(code,host,name,created,cloud_state,cloud_rev,cloud_public,cloud_count,cloud_listed_at) VALUES(?,?,?,?,?,1,?,1,?)').bind(c,p.key,p.name,now(),JSON.stringify(s),s.publicRoom?1:0,s.publicRoom?now():0).run();
    if(q.meta.changes)return cloudResponse(s,0,1,{code:c,token:p.key,host:true,name:p.name})
   }
@@ -70,7 +73,7 @@ async function cloudApi(db,op,b){
   const s=JSON.parse(row.cloud_state),rev=row.cloud_rev;
   if(op==='cloud-join'){
    if(b.fromList===true&&s.publicRoom!==true)return error('Room is now private. Use an invitation code.',403);
-   if(s.game)return error('Round already started',409);if(s.members.length>=5)return error('Room full',409);
+   if(s.game)return error('Round already started',409);if(s.members.length>=CG.MAX_PLAYERS)return error('Room full',409);
    const p=cloudSeat(b.name);s.members.push(p);
    if(await cloudCommit(db,c,rev,s))return cloudResponse(s,s.members.length-1,rev+1,{code:c,token:p.key,host:false,name:p.name});
    continue

@@ -25,7 +25,7 @@ const ruleFor=(r,config=DEFAULT_CONFIG)=>config.ranks?.[r]||DEFAULT_CONFIG.ranks
 const metaFor=(r,config)=>RULES[ruleFor(r,config)]||RULES.normal;
 const special=(r,config)=>ruleFor(r,config)==='normal'?'':metaFor(r,config).name;
 const effectHint=(r,config,count=1)=>{const k=ruleFor(r,config);return k==='normal'?'':k==='low'?label(r)+' or lower':k==='lowStrict'?'Below '+label(r):k==='match'?'Match '+label(r):metaFor(r,config).skip?(k==='skipGlass'?'Invisible · ':'')+'skip '+count+' player'+(count===1?'':'s'):metaFor(r,config).name.toLowerCase()};
-const deck=()=>SUITS.flatMap(s=>RANKS.map(r=>({id:r+s,r,s})));
+const deck=(count=1)=>Array.from({length:count},(_,d)=>SUITS.flatMap(s=>RANKS.map(r=>({id:r+s+(d?'@'+(d+1):''),r,s})))).flat();
 function shuffle(a,rng=Math.random){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const sort=a=>a.sort((a,b)=>a.r-b.r||SUITS.indexOf(a.s)-SUITS.indexOf(b.s));
 const player=()=>({hand:[],up:[],down:[]});

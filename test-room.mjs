@@ -187,3 +187,27 @@ test('forced table pickup accepts matching face-up groups without allowing mixed
  for(let i=0;i<3;i++){const v=G.view(g,i);assert.equal(v.lastMove.extra.length,2);assert.equal(v.lastMove.count,3);assert(v.last.includes('4♠ 4♥'));assert.equal(v.pileCount,0)}
  g.turn=1;g.pile=[c(12)];p.hand=[];p.up=[c(4),c(4,'♥'),c(2)];assert(!G.action(g,1,{type:'failedUp',ids:['4♠','4♥']}));assert.equal(p.up.length,3)
 });
+
+test('larger configurable deals conserve all cards through complete rounds',()=>{
+ const names=n=>Array.from({length:n},(_,i)=>'P'+i);let seed=41901;const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ for(const n of [6,8,10])for(const d of [{decks:2,handSize:3,tableSize:3},{decks:1,handSize:1,tableSize:2},{decks:1,handSize:2,tableSize:1},{decks:2,handSize:2,tableSize:1}])for(let k=0;k<5;k++){
+  const g=G.create(names(n),rng,undefined,[],d),count=52*d.decks;
+  assert.deepEqual(g.deal,d);assert.equal(g.stock.length,count-n*(d.handSize+2*d.tableSize));
+  for(const p of g.players){assert.equal(p.hand.length,d.handSize);assert.equal(p.up.length,d.tableSize);assert.equal(p.down.length,d.tableSize)}
+  start(g);
+  for(let m=0;m<5000&&g.phase==='play';m++){
+   const i=g.turn===-1?g.players.findIndex((_,i)=>G.options(g,i).length):g.turn,p=g.players[i],v=G.view(g,i);assert(!v.players.some(p=>'hand'in p||'down'in p));assert.deepEqual(v.hand,p.hand);
+   if(v.canBlind)assert(G.action(g,i,{type:'blind',index:0}));else if(v.options.length)assert(G.action(g,i,{type:'play',ids:v.options[0]}));else if(v.canFailUp)assert(G.action(g,i,{type:'failedUp',id:p.up[0].id}));else assert(G.action(g,i,{type:'pickup'}));
+   const all=[...g.stock,...g.pile,...g.burned,...g.players.flatMap(p=>[...p.hand,...p.up,...p.down])];assert.equal(all.length,count);assert.equal(new Set(all.map(c=>c.id)).size,count);if(g.phase==='play')assert(!g.finished.includes(g.turn));
+  }
+  assert.equal(g.phase,'done');
+  const next=G.nextRound(g,rng,undefined,{decks:2,handSize:1,tableSize:1});assert.equal(next.players.length,n);assert.equal(next.players[0].hand.length,1);assert.deepEqual(next.players.map(p=>p.losses),g.players.map(p=>p.losses));
+ }
+ assert.throws(()=>G.create(names(6)));assert.throws(()=>G.create(names(11),rng,undefined,[],{decks:2,handSize:1,tableSize:1}));assert.throws(()=>G.create(names(4),rng,undefined,[],{decks:3,handSize:3,tableSize:3}));assert.throws(()=>G.create(names(4),rng,undefined,[],{decks:1,handSize:0,tableSize:3}));
+});
+
+test('second-deck duplicate suits have unique IDs; jump-in burns after four matching ranks and refill respects hand size',()=>{
+ const g=G.create(['a','b','c','d','e','f'],undefined,undefined,[],{decks:2,handSize:2,tableSize:2});start(g);const pack=E.deck(2);assert.equal(new Set(pack.map(c=>c.id)).size,104);const take=id=>pack.splice(pack.findIndex(c=>c.id===id),1)[0];
+ g.openingRank=null;g.turn=0;g.pile=[take('6♠'),take('6♥')];g.players[1].hand=[take('6♠@2'),take('6♥@2')];g.stock=[take('8♣'),take('9♣'),take('12♣')].filter(Boolean);
+ assert(G.action(g,1,{type:'play',ids:['6♠@2','6♥@2']}));assert.equal(g.pile.length,0);assert.equal(g.burned.length,4);assert.equal(g.turn,1);assert.equal(g.players[1].hand.length,2);
+});
