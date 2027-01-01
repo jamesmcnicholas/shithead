@@ -18,7 +18,7 @@ if(game.phase==='setup'){if(swapChoice?.zone==='up'){E.swap(game,c.id,swapChoice
 if(game.phase!=='play')return;
 const z=E.zone(game,0);if(z==='down'){if(E.canPlay(game,0,[c.id]))commit([c.id]);return;}
 if(selected.includes(c.id))selected=selected.filter(x=>x!==c.id);
-else{const first=E.cards(game,0).find(x=>x.id===selected[0]);if(first&&first.r!==c.r)selected=[];selected.push(c.id)}
+else{const first=E.cards(game,0).find(x=>x.id===selected[0]);const next=first&&first.r!==c.r?[c.id]:[...selected,c.id];if(game.turn!==0&&game.openingRank==null&&!E.options(game,0).some(group=>next.every(id=>group.includes(id))))return;selected=next}
 render();
 }
 function selectUp(c){if(game.phase==='setup'){if(swapChoice?.zone==='hand'){E.swap(game,swapChoice.id,c.id);swapChoice=null}else swapChoice=swapChoice?.id===c.id?null:{zone:'up',id:c.id};render();return}select(c)}

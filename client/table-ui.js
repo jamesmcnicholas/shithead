@@ -67,7 +67,7 @@ function closeJump(){const d=document.getElementById('jumpDialog');if(d?.open)d.
 function chooseJump(options,selected,play){
  if(!options.length)return;
  const ids=jumpTarget(options,selected);if(ids){play(ids.slice());return}
- // Rare case: more than one rank can complete four of a kind. Never choose for the player.
+ // Multiple matching subsets can complete the run in a multi-deck game.
  let d=document.getElementById('jumpDialog');
  if(!d){d=document.createElement('dialog');d.id='jumpDialog';document.body.append(d)}
  d.replaceChildren();const head=document.createElement('div');head.className='dialog-head';

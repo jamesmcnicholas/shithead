@@ -65,8 +65,8 @@ test('room API: create, join, access isolation, private relay, capacity, lock, c
 test('pickup restriction applies to all room players and burn cards are public',()=>{
  const c=(r,s='♠')=>({id:r+s,r,s});let g=G.create(['a','b','c']);start(g);g.openingRank=null;g.turn=0;g.stock=[];
  for(const r of [2,3,10,12,13]){g.pile=[c(12,'♥')];g.players[0].hand=[c(r)];assert(!G.view(g,0).canPickup);assert(!G.action(g,0,{type:'pickup'}))}
- g.pile=[c(14)];g.players[0].hand=E.SUITS.map(s=>c(4,s));assert(!G.view(g,0).canPickup);assert(!G.action(g,0,{type:'pickup'}));
- assert(G.action(g,0,{type:'play',ids:g.players[0].hand.map(c=>c.id)}));assert.equal(g.burned.length,5);assert.deepEqual(G.view(g,1).burnedCards,g.burned.slice(-2));
+ g.pile=[c(14)];g.players[0].hand=E.SUITS.map(s=>c(4,s));assert(G.view(g,0).canPickup);assert(!G.action(g,0,{type:'play',ids:g.players[0].hand.map(c=>c.id)}));
+ g.pile=[c(3)];assert(!G.view(g,0).canPickup);assert(!G.action(g,0,{type:'pickup'}));assert(G.action(g,0,{type:'play',ids:g.players[0].hand.map(c=>c.id)}));assert.equal(g.burned.length,5);assert.deepEqual(G.view(g,1).burnedCards,g.burned.slice(-2));
  g.pile=[c(12)];g.players[0].hand=[];g.players[0].up=[];g.players[0].down=[c(4)];assert(!G.view(g,0).canPickup);assert(!G.action(g,0,{type:'pickup'}));assert(G.action(g,0,{type:'blind',index:0}));assert.equal(g.players[0].hand.length,2);
  g.turn=1;g.pile=[c(14)];g.players[1].hand=[c(4)];assert(G.view(g,1).canPickup);assert(G.action(g,1,{type:'pickup'}));
 });
@@ -210,4 +210,18 @@ test('second-deck duplicate suits have unique IDs; jump-in burns after four matc
  const g=G.create(['a','b','c','d','e','f'],undefined,undefined,[],{decks:2,handSize:2,tableSize:2});start(g);const pack=E.deck(2);assert.equal(new Set(pack.map(c=>c.id)).size,104);const take=id=>pack.splice(pack.findIndex(c=>c.id===id),1)[0];
  g.openingRank=null;g.turn=0;g.pile=[take('6♠'),take('6♥')];g.players[1].hand=[take('6♠@2'),take('6♥@2')];g.stock=[take('8♣'),take('9♣'),take('12♣')].filter(Boolean);
  assert(G.action(g,1,{type:'play',ids:['6♠@2','6♥@2']}));assert.equal(g.pile.length,0);assert.equal(g.burned.length,4);assert.equal(g.turn,1);assert.equal(g.players[1].hand.length,2);
+});
+
+test('four from hand requires own legal turn; jump-in must complete an existing matching run',()=>{
+ const g=G.create(['a','b','c'],undefined,undefined,[],{decks:2,handSize:3,tableSize:3});start(g);
+ const pack=E.deck(2),take=id=>pack.find(c=>c.id===id);
+ const fours=['4♠','4♥','4♣','4♦'];g.openingRank=null;g.stock=[];g.players[1].hand=fours.map(take);g.turn=0;g.pile=[take('14♠')];
+ assert(!G.action(g,1,{type:'play',ids:fours}));assert.deepEqual(G.view(g,1).options,[]);
+ g.pile=[take('3♠')];assert(!G.action(g,1,{type:'play',ids:fours}));assert.deepEqual(G.view(g,1).options,[]);
+ g.turn=1;g.pile=[take('14♠')];assert(!G.action(g,1,{type:'play',ids:fours}));assert(G.view(g,1).canPickup);
+ g.pile=[take('3♠')];assert(G.action(g,1,{type:'play',ids:fours}));assert.equal(g.burned.length,5);assert.equal(g.turn,1);
+ g.turn=0;g.pile=[take('6♠')];const sixes=['6♥','6♣','6♦','6♠@2'];g.players[1].hand=sixes.map(take);
+ assert(!G.action(g,1,{type:'play',ids:sixes}));assert(!G.action(g,1,{type:'play',ids:sixes.slice(0,2)}));
+ const view=G.view(g,1);assert.equal(view.options.length,4);assert(view.options.every((ids,i)=>ids.length===3&&view.minPlay[i]===3));
+ assert(G.action(g,1,{type:'play',ids:sixes.slice(1)}));assert.equal(g.pile.length,0);assert.equal(g.turn,1);assert.equal(g.players[1].hand.length,1);
 });
