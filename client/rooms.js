@@ -146,7 +146,8 @@ function receive(m){
  if(!old||old.rev!==state.rev||old.phase!==state.phase||old.roundId!==state.roundId||old.spectator!==state.spectator){if(state.phase==='setup'){TableUI.clearPickupMotion();TableUI.clearBlindMotion()}selected=[];swap=null}
  screen('game');$('tableCode').textContent=session.code;
  $('linkState').textContent=session.cloud?(state.spectator?'WATCHING':'CLOUD'):session.host?(Array.from(peers.values()).every(p=>p.dc?.readyState==='open')?'DIRECT':'ONLINE / MIXED'):(guestPeer?.dc?.readyState==='open'?'DIRECT':'ONLINE');
- renderGame();renderDrawer();if(old&&old.roundId===state.roundId&&old.rev!==state.rev&&state.lastMove)animateMove(old,oldRects,state.lastMove)
+ const move=old&&old.roundId===state.roundId&&old.rev!==state.rev&&state.lastMove;
+ if(move)GameSound.play(move.kind);renderGame();renderDrawer();if(move)animateMove(old,oldRects,move)
 }
 async function hostPoll(){
  const r=await api('hostpoll'),alive=new Set(r.seats.map(x=>x.id));
@@ -272,11 +273,11 @@ function sendAction(action){
  pending.timeout=setTimeout(()=>{if(pending?.id===m.id){pending=null;notice('No response from host. Try again.');renderGame();renderDrawer()}},12000);
  renderGame();renderDrawer()
 }
-function card(c,{small=false,back=false,click,chosen=false,dim=false}={}){
- const el=document.createElement(click?'button':'div');el.className=(back?'card-back':'card')+(small?' small':'')+(click?' selectable':'')+(chosen?' selected':'')+(dim?' dim':'');
+function card(c,{small=false,back=false,click,chosen=false,dim=false,burn=false}={}){
+ const el=document.createElement(click?'button':'div');el.className=(back?'card-back':'card')+(small?' small':'')+(click?' selectable':'')+(chosen?' selected':'')+(dim?' dim':'')+(burn?' burn-ready':'');
  if(click){el.type='button';el.onclick=click;el.setAttribute('aria-pressed',String(chosen))}
  if(back){el.innerHTML='<span>♠</span>';el.setAttribute('aria-label','Face-down card');return el}
- el.dataset.cardId=c.id;el.setAttribute('aria-label',E.label(c.r)+c.s+(E.special(c.r,state?.config||roomConfig)?', '+E.special(c.r,state?.config||roomConfig):''));
+ el.dataset.cardId=c.id;el.setAttribute('aria-label',E.label(c.r)+c.s+(E.special(c.r,state?.config||roomConfig)?', '+E.special(c.r,state?.config||roomConfig):'')+(burn?', can burn pile':''));
  if(['♥','♦'].includes(c.s))el.classList.add('red');el.innerHTML='<span class="corner">'+E.label(c.r)+'<span>'+c.s+'</span></span><span class="suit">'+c.s+'</span><span class="corner bottom">'+E.label(c.r)+'<span>'+c.s+'</span></span>';return el
 }
 const canSelect=c=>state.canFailUp||state.options.some(ids=>ids.includes(c.id));
@@ -301,7 +302,7 @@ function stacks(p,el,own){
  for(let i=0;i<Math.max(p.up.length,p.downCount);i++){
  const s=document.createElement('div');s.className='table-stack'+(i<p.downCount?' has-back':'');
  if(i<p.downCount){const b=card(null,{small:true,back:true,click:own&&!pending&&state.canBlind?()=>sendAction({type:'blind',index:i}):null});b.dataset.blind=i;s.append(b)}
- if(p.up[i]){const c=p.up[i],active=own&&!pending&&(state.phase==='setup'&&!p.ready||state.phase==='play'&&state.zone==='up');s.append(card(c,{small:true,click:active?()=>select(c,'up'):null,chosen:selected.includes(c.id)||swap?.id===c.id,dim:active&&state.phase==='play'&&!canSelect(c)}))}
+ if(p.up[i]){const c=p.up[i],active=own&&!pending&&(state.phase==='setup'&&!p.ready||state.phase==='play'&&state.zone==='up');s.append(card(c,{small:true,click:active?()=>select(c,'up'):null,chosen:selected.includes(c.id)||swap?.id===c.id,dim:active&&state.phase==='play'&&!canSelect(c),burn:active&&(state.burnIds||[]).includes(c.id)}))}
  el.append(s)}
  if(!el.children.length){const n=document.createElement('span');n.className='hand-empty';n.textContent='Cleared';el.append(n)}
 }
@@ -324,7 +325,7 @@ function renderGame(){
  $('myName').textContent=p.name+' · You';lossBadge(p.losses,$('myLosses'));$('myText').textContent=p.handCount+' in hand · '+p.total+' left';
  stacks(p,$('myUp'),true);$('hand').replaceChildren();$('hand').classList.toggle('many',s.hand.length>4);
  $('handLabel').textContent=s.zone==='up'&&s.phase==='play'?'FACE-UP PHASE':s.zone==='down'&&s.phase==='play'?'BLIND PHASE':'YOUR HAND';$('selectCount').textContent=selected.length?selected.length+' SELECTED':'';
- for(const c of s.hand)$('hand').append(card(c,{click:!pending&&!p.out&&(s.phase==='play'||s.phase==='setup'&&!p.ready)?()=>select(c,'hand'):null,chosen:selected.includes(c.id)||swap?.id===c.id,dim:s.phase==='play'&&!canSelect(c)}));
+ for(const c of s.hand)$('hand').append(card(c,{click:!pending&&!p.out&&(s.phase==='play'||s.phase==='setup'&&!p.ready)?()=>select(c,'hand'):null,chosen:selected.includes(c.id)||swap?.id===c.id,dim:s.phase==='play'&&!canSelect(c),burn:!pending&&s.zone==='hand'&&(s.burnIds||[]).includes(c.id)}));
  if(!s.hand.length){const e=document.createElement('span');e.className='hand-empty';e.textContent=p.out?'You’re out!':s.zone==='up'?(s.canFailUp?'No cards in hand':'Play your face-up cards.'):'Tap a face-down card.';$('hand').append(e)}
  const selectedValid=selected.length>0&&s.options.some((ids,i)=>selected.every(id=>ids.includes(id))&&selected.length>=s.minPlay[i]);
  const other=s.players[s.turn]?.name||'Opponent';

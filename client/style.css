@@ -159,3 +159,10 @@
 .end-reveal-row{display:grid;gap:8px;margin:12px 0;text-align:center}
 .end-reveal-label{color:var(--muted);font-size:13px;font-weight:650}
 .end-reveal-cards{display:flex;justify-content:center;gap:8px}
+
+/* Directional rule hints remain distinct even on the active-turn line. */
+.constraint .hint-higher{color:#a1df9b}
+.constraint .hint-lower{color:#ff8686}
+
+/* Thin gold edge marks legal burn groups; selection keeps its usual ring. */
+.card.burn-ready:not(.selected){box-shadow:0 0 0 1.5px #d9b965,0 3px 5px #0003}

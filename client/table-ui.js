@@ -26,9 +26,23 @@ function controls(s){
  if(canPick)return result((s.canJump?'Select cards or pick up':'No legal move')+' · '+rule,'Pick up ('+pileCount+')','pickup',true);
  return result('Your turn · '+rule,'Select cards',null,true);
 }
+// Only highlight the actual rule suffix, never words in player names.
+function hintParts(status,rule){
+ if(!rule||!status.endsWith(' · '+rule))return [{text:status}];
+ const m=rule.match(/\b(higher|lower|Below)\b/i);
+ if(!m)return [{text:status}];
+ const at=status.length-rule.length+m.index;
+ return [{text:status.slice(0,at)},{text:m[0],colour:m[0].toLowerCase()==='higher'?'higher':'lower'},{text:status.slice(at+m[0].length)}];
+}
+function renderHint(status,c,rule){
+ status.replaceChildren(...hintParts(c.status,rule).map(part=>{
+  if(!part.colour)return document.createTextNode(part.text);
+  const span=document.createElement('span');span.className='hint-'+part.colour;span.textContent=part.text;return span;
+ }));
+}
 function update(s){
  const status=document.getElementById('constraint'),button=document.getElementById('play');
- const c=controls(s);status.textContent=c.status;status.classList.toggle('is-active',c.active);button.textContent=c.label;button.dataset.action=c.action||'';button.disabled=!c.action;
+ const c=controls(s);renderHint(status,c,s.rule);status.classList.toggle('is-active',c.active);button.textContent=c.label;button.dataset.action=c.action||'';button.disabled=!c.action;
  countdownCue(s.phase==='countdown'?s.countdownUntil:null);turnCue(isOwnTurn(s));button.classList.toggle('jump-action',c.action==='jump');
  if(c.action!=='jump')closeJump();return c
 }
@@ -40,14 +54,14 @@ function countdownCue(until){
  if(countdownDeadline===until&&countdownNode)return;clearCountdown();countdownDeadline=until;
  countdownNode=document.createElement('div');countdownNode.className='countdown-notice';countdownNode.setAttribute('role','status');countdownNode.setAttribute('aria-live','polite');
  const number=document.createElement('strong'),label=document.createElement('span');countdownNode.append(number,label);document.body.append(countdownNode);
- const draw=()=>{const left=Math.max(0,Math.min(3,Math.ceil((until-Date.now())/1000))),value=left?String(left):'…';if(number.textContent!==value){number.textContent=value;label.textContent=left?'GET READY':'STARTING'}}
+ const draw=()=>{const left=Math.max(0,Math.min(3,Math.ceil((until-Date.now())/1000))),value=left?String(left):'…';if(number.textContent!==value){number.textContent=value;label.textContent=left?'GET READY':'STARTING';if(left)root.GameSound?.play('countdown')}}
  draw();countdownInterval=setInterval(draw,80)
 }
 let wasOwnTurn=false,turnTimer=null,turnNotice=null;
 function resetTurnCue(){wasOwnTurn=false;clearTimeout(turnTimer);turnNotice?.remove();turnNotice=null}
 function turnCue(own){
  if(!own){resetTurnCue();return}
- if(wasOwnTurn)return;wasOwnTurn=true;
+ if(wasOwnTurn)return;wasOwnTurn=true;root.GameSound?.play('turn');
  turnNotice=document.createElement('div');turnNotice.className='turn-notice';turnNotice.textContent='Your Turn';turnNotice.setAttribute('aria-hidden','true');document.body.append(turnNotice);
  turnTimer=setTimeout(()=>{turnNotice?.remove();turnNotice=null},1000)
 }
@@ -85,7 +99,7 @@ function updateStock(count){
  pile.classList.toggle('empty',count===0);pile.setAttribute('role','img');pile.setAttribute('aria-label',count===0?'Draw pile empty':count+' cards in draw pile')
 }
 function wireMenu(){
- const menu=document.getElementById('gameMenu');if(!menu)return;
+ root.GameSound?.wire();const menu=document.getElementById('gameMenu');if(!menu)return;
  menu.addEventListener('click',e=>{if(e.target.closest('.menu-panel button,.menu-panel a'))menu.open=false});
  document.addEventListener('click',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}});
@@ -163,6 +177,6 @@ function pickupMotion({move,origin,destination,makeCard,makeBack,mine,hide=[],ex
  badge.animate([{transform:'translate(-50%,0)',opacity:0},{transform:'translate(-50%,-5px)',opacity:1,offset:.18},{transform:'translate(calc(-50% + '+(bx*.7)+'px),'+(by*.7)+'px)',opacity:1,offset:.66},{transform:'translate(calc(-50% + '+bx+'px),'+by+'px)',opacity:0}],{duration:total-delay-20,delay,fill:'both',easing:'ease-in-out'});
  pickupTimer=setTimeout(clearPickupMotion,total);
 }
-root.TableUI={controls,update,updateStock,clearCountdown,isOwnTurn,resetTurnCue,blindFlip,clearBlindMotion,clockwiseSeats,jumpTarget,chooseJump,closeJump,wireMenu,wireDrawer,logTokens,logEntry,pickupMotion,clearPickupMotion,rehidePickup};
+root.TableUI={controls,hintParts,update,updateStock,clearCountdown,isOwnTurn,resetTurnCue,blindFlip,clearBlindMotion,clockwiseSeats,jumpTarget,chooseJump,closeJump,wireMenu,wireDrawer,logTokens,logEntry,pickupMotion,clearPickupMotion,rehidePickup};
 if(typeof module!=='undefined')module.exports=root.TableUI;
 })(globalThis);

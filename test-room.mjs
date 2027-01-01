@@ -225,3 +225,13 @@ test('four from hand requires own legal turn; jump-in must complete an existing 
  const view=G.view(g,1);assert.equal(view.options.length,4);assert(view.options.every((ids,i)=>ids.length===3&&view.minPlay[i]===3));
  assert(G.action(g,1,{type:'play',ids:sixes.slice(1)}));assert.equal(g.pile.length,0);assert.equal(g.turn,1);assert.equal(g.players[1].hand.length,1);
 });
+
+test('burn hints expose only legal visible groups for each player, using the full pile',()=>{
+ const g=G.create(['A','B']),c=(r,s)=>({r,s,id:r+s});start(g);g.openingRank=null;g.stock=[];g.turn=0;
+ g.pile=['♠','♥','♣'].map(s=>c(7,s));g.players[1].hand=[c(7,'♦'),c(10,'♥')];g.players[0].hand=[c(10,'♠'),c(9,'♠')];
+ assert.deepEqual(G.view(g,1).burnIds,['7♦']);assert.deepEqual(G.view(g,0).burnIds,['10♠']);
+ assert.deepEqual(G.view(g,null).burnIds,[]);
+ g.players[1].hand=[];g.players[1].up=[c(7,'♦')];assert.deepEqual(G.view(g,1).burnIds,['7♦']);
+ g.players[1].up=[];g.players[1].down=[c(7,'♦')];g.turn=1;assert.deepEqual(G.view(g,1).burnIds,[]);
+ g.players[1].hand=[c(10,'♥')];g.turn=0;assert.deepEqual(G.view(g,1).burnIds,[]);
+});

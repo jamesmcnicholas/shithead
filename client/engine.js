@@ -63,6 +63,17 @@ function playGroups(cs,canPlayIds){
   return result;
  });
 }
+// Cards from a legal group that would burn. Supply only the active, visible
+// hand/table zone; never use this to hint the contents of face-down cards.
+function burnableCards(g,pool,groups){
+ if(g.phase!=='play')return [];
+ const config=configOf(g),byId=new Map(pool.map(c=>[c.id,c])),ids=new Set();
+ for(const group of groups){
+  const c=byId.get(group[0]);if(!c)continue;
+  if(metaFor(c.r,config).burn||fourOf(g,c.r,group.length))for(const id of group)ids.add(id);
+ }
+ return [...ids];
+}
 function canPlay(g,i,ids){
 if(g.phase!=='play'||g.winner!==null||!ids.length||new Set(ids).size!==ids.length)return false;
 const z=zone(g,i),cs=ids.map(id=>cards(g,i).find(c=>c.id===id));
@@ -109,6 +120,6 @@ const score=ids=>{const r=cards(g,1).find(c=>c.id===ids[0]).r;
 return (fourOf(g,r,ids.length)?-50:0)+strength({r},configOf(g))-ids.length*2.5};
 opts.sort((a,b)=>score(a)-score(b));return play(g,1,opts[0])}
 function constraint(g){if(g.openingRank!=null)return 'Open with '+label(g.openingRank);const cfg=configOf(g),c=effectiveCard(g.pile,cfg),v=effective(g.pile,cfg);if(v===null)return 'Any card';const k=ruleFor(c.r,cfg);return k==='low'?label(v)+' or lower':k==='lowStrict'?'Below '+label(v):k==='match'?'Match '+label(v):label(v)+' or higher'}
-root.Shithead={SUITS,RANKS,RULES,FLAGS,DEFAULT_CONFIG,normalizeConfig,configOf,ruleFor,metaFor,effectHint,fourOf,fourOverride,playGroups,label,special,deck,create,configure,swap,start,begin,effective,run,zone,cards,total,openingRank,legalRank,canPlay,play,pickUp,canPickUp,canFailUp,matchingCards,failUp,options,bot,constraint};
+root.Shithead={SUITS,RANKS,RULES,FLAGS,DEFAULT_CONFIG,normalizeConfig,configOf,ruleFor,metaFor,effectHint,fourOf,fourOverride,playGroups,burnableCards,label,special,deck,create,configure,swap,start,begin,effective,run,zone,cards,total,openingRank,legalRank,canPlay,play,pickUp,canPickUp,canFailUp,matchingCards,failUp,options,bot,constraint};
 if(typeof module!=='undefined')module.exports=root.Shithead;
 })(globalThis);
