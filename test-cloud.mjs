@@ -150,3 +150,45 @@ test('cloud authority rejects four-card jump-ins but accepts completion of a mat
  const result=await action(b,v,{type:'play',ids:fours.slice(1)});assert.equal(result.view.pileCount,0);assert.equal(result.view.lastMove.kind,'burn');assert.equal(result.view.lastMove.player,1);
  assert.equal((await get(c)).view.pileCount,0);
 });
+
+test('private late arrivals watch only, rejoin, and enter the next deal without altering the running round',async()=>{
+ const {db,req,ok,get,action,command}=await setup();
+ const h=await ok('cloud-create',{name:'Host',config:{lowestOpens:false}}),b=await ok('cloud-join',{code:h.code,name:'B'});
+ await action(h,null,{type:'deal'});
+ const hostBefore=(await get(h)).view;
+ const late=await ok('cloud-join',{code:h.code,name:'Watching'});
+ assert.equal(late.snapshot.view.spectator,true);assert.equal(late.snapshot.view.me,null);assert.deepEqual(late.snapshot.view.hand,[]);assert.deepEqual(late.snapshot.view.options,[]);assert.equal(late.snapshot.view.playToken,null);
+ assert.deepEqual((await get(h)).view.players,hostBefore.players);assert.equal((await get(h)).view.rev,hostBefore.rev);
+ assert.equal(late.snapshot.lobby.at(-1).waiting,true);
+ assert.equal((await req('cloud-join',{code:h.code,name:'Directory outsider',fromList:true}))[0],403);
+ const deny=async a=>assert.equal((await req('cloud-action',{...late,command:command((await get(late)).view,a)}))[0],409);
+ for(const a of [{type:'ready'},{type:'swap',hand:hostBefore.hand[0].id,up:hostBefore.players[0].up[0].id},{type:'play',ids:[hostBefore.hand[0].id]},{type:'pickup'},{type:'failedUp',ids:[]},{type:'blind',index:0},{type:'again'},{type:'configureDeal',deal:{decks:2,handSize:1,tableSize:1}},{type:'kick',id:late.snapshot.lobby[1].id}])await deny(a);
+ const s=JSON.parse(db.prepare('SELECT cloud_state FROM rooms WHERE code=?').get(h.code).cloud_state),E=globalThis.Shithead,g=s.game;
+ const pack=E.deck(),take=id=>pack.splice(pack.findIndex(c=>c.id===id),1)[0];
+ g.players.forEach(p=>{p.hand=[];p.up=[];p.down=[];p.ready=true});g.players[0].hand=[take('8♥')];g.players[0].down=[take('5♠')];g.players[1].hand=[take('7♣')];g.players[1].down=[take('6♣')];g.stock=[];g.pile=[take('12♥')];g.burned=pack;g.phase='play';g.turn=0;g.openingRank=null;g.playToken='private-test';
+ g.lastMove={kind:'pickup',player:0,cards:[g.pile[0]],extra:[g.players[0].hand[0]],count:2,faceUp:false,blindIndex:0};
+ const save=()=>db.prepare('UPDATE rooms SET cloud_state=? WHERE code=?').run(JSON.stringify(s),h.code);save();
+ const watching=(await get(late)).view;assert.equal(watching.phase,'play');assert.equal(watching.playToken,null);assert.deepEqual(watching.lastMove.extra,[]);assert(!JSON.stringify(watching).includes('8♥'));assert(!JSON.stringify(watching).includes('7♣'));assert(!JSON.stringify(watching).includes('5♠'));assert(!JSON.stringify(watching).includes('6♣'));assert(watching.players.every(p=>!('hand'in p)&&!('down'in p)&&!('revealedDown'in p)));
+ assert.equal((await req('cloud-action',{...late,command:{...command(watching,{type:'play',ids:['8♥']}),playToken:g.playToken}}))[0],409);
+ const resumed=await ok('cloud-resume',late);assert.equal(resumed.snapshot.view.spectator,true);assert.equal(resumed.snapshot.view.memberId,watching.memberId);
+ const message=await action(late,watching,{type:'chat',text:'Watching!'});assert.equal(message.chat.at(-1).memberId,watching.memberId);
+ // Simultaneous late joins count toward the ten-member limit; leave and host removal free seats.
+ const arrivals=await Promise.all(Array.from({length:9},(_,i)=>req('cloud-join',{code:h.code,name:'Late '+i})));assert.equal(arrivals.filter(([r])=>r===200).length,7);assert(arrivals.filter(([r])=>r!==200).every(([r])=>r===409));
+ const extra=arrivals.filter(([r])=>r===200).map(([,p])=>p);
+ await ok('cloud-leave',extra[0]);assert.equal((await req('cloud-resume',extra[0]))[0],403);
+ const hv=(await get(h)).view, kickId=extra[1].snapshot.view.memberId;
+ assert.equal((await req('cloud-action',{...h,command:command(hv,{type:'kick',id:late.snapshot.lobby[1].id})}))[0],409);
+ await action(h,hv,{type:'kick',id:kickId});assert.equal((await req('cloud-resume',extra[1]))[0],403);
+ const latest=JSON.parse(db.prepare('SELECT cloud_state FROM rooms WHERE code=?').get(h.code).cloud_state);latest.game.phase='done';latest.game.loser=1;latest.game.players[1].losses=1;
+ db.prepare('UPDATE rooms SET cloud_state=? WHERE code=?').run(JSON.stringify(latest),h.code);
+ const end=(await get(late)).view;assert.equal(end.phase,'done');assert.equal(end.spectator,true);assert.deepEqual(end.players[0].revealedDown.map(c=>c.id),['5♠']);
+ const endHost=await get(h);assert.equal(endHost.lobby.length,8);assert.equal((await req('cloud-action',{...h,command:command(endHost.view,{type:'again'})}))[0],409);
+ await action(h,endHost.view,{type:'configureDeal',deal:{decks:2,handSize:3,tableSize:3}});
+ await action(h,(await get(h)).view,{type:'again'});
+ const promoted=(await get(late)).view;assert.equal(promoted.spectator,false);assert.equal(promoted.me,2);assert.equal(promoted.memberId,watching.memberId);assert.equal(promoted.hand.length,3);assert.equal(promoted.players.length,8);assert.equal(promoted.players[1].losses,1);assert.equal(promoted.players[2].losses,0);assert.notEqual(promoted.roundId,end.roundId);
+ assert.equal((await get(h)).lobby.some(m=>m.waiting),false);
+ assert((await action(late,promoted,{type:'ready'})).view.players[2].ready);
+ assert.equal((await ok('cloud-leave',late)).retained,true);assert.equal((await ok('cloud-resume',late)).snapshot.view.me,2);
+ assert.equal((await req('cloud-action',{...late,command:command(end,{type:'ready'})}))[0],409);
+ const afterStart=await ok('cloud-join',{code:h.code,name:'New late arrival'});assert.equal(afterStart.snapshot.view.spectator,true);assert.equal(afterStart.snapshot.view.players.length,8);
+});

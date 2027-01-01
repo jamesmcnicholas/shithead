@@ -102,3 +102,7 @@ for(const ids of [[],['4♠','5♠'],['4♠','4♠'],['4♠','11♠']]){assert(!
 assert(E.failUp(g,0,['4♠','4♥']));assert.deepEqual(g.players[0].hand.map(c=>c.id),['4♠','4♥','12♠']);assert.equal(g.lastPickup.count,3);assert.equal(g.lastPickup.extra.length,2);assert.deepEqual(g.players[0].up.map(c=>c.id),['5♠']);assert.equal(g.players[0].down.length,1);assert.equal(g.turn,1);
 assert.equal(UI.controls({...active,canFailUp:true,selection:2}).action,'failedUp');assert.equal(UI.controls({...active,canFailUp:true,selection:2}).label,'Pick up (6)');
 console.log('Passed matching face-up pickup and count tests.');
+for(const phase of ['setup','countdown','play','done']){
+ const cue=UI.controls({...active,phase,spectator:true,turn:true,canJump:true,valid:true,host:true});
+ assert.equal(cue.action,null);assert.match(cue.label,/Watching/);
+}

@@ -4,10 +4,10 @@ const CE=globalThis.Shithead, CG=globalThis.RoomGame;
 const cloudTTL=24*60*60*1000, directoryTTL=2*60*1000;
 const cloudCodePattern=/^[A-Z2-9]{6}$/;
 const cloudSeat=(n,host=false)=>({id:token(),key:token(),name:name(n),host,acks:[]});
-function cloudLobby(s){return s.members.map((p,i)=>({id:p.id,name:p.name,host:p.host,direct:false,losses:s.game?.players[i]?.losses||0}))}
+function cloudLobby(s){return s.members.map((p,i)=>({id:p.id,name:p.name,host:p.host,direct:false,losses:s.game?.players[i]?.losses||0,waiting:!!s.game&&i>=s.game.players.length}))}
 function cloudView(s,index,seq){
- const v=s.game?CG.view(s.game,index):null;
- if(v){v.roundId=s.roundId;v.openingRelay=false}
+ const v=s.game?CG.view(s.game,index<s.game.players.length?index:null):null;
+ if(v){v.roundId=s.roundId;v.openingRelay=false;v.memberId=s.members[index].id}
  return {kind:'state',seq,view:v,lobby:cloudLobby(s),publicRoom:s.publicRoom===true,config:s.config,deal:s.deal||CG.DEFAULT_DEAL,capacity:CG.MAX_PLAYERS,chat:s.chat,ack:null}
 }
 function cloudResponse(s,index,seq,extra={}){return reply({...extra,snapshot:cloudView(s,index,seq)})}
@@ -32,17 +32,17 @@ function cloudApply(s,i,m){
   s.roundId=token();s.game=CG.create(s.members.map(p=>p.name),undefined,s.config,[],s.deal||CG.DEFAULT_DEAL);
  }else if(a.type==='again'){
   if(!p.host||g?.phase!=='done'||m.roundId!==s.roundId||!CG.fitsDeal(s.deal||CG.dealOf(g),s.members.length))return false;
-  s.game=CG.nextRound(g,undefined,s.config,s.deal||CG.dealOf(g));s.roundId=token();
+  s.game=CG.create(s.members.map(p=>p.name),undefined,s.config,s.members.map((p,j)=>g.players[j]?.losses||0),s.deal||CG.dealOf(g));s.roundId=token();
  }else if(a.type==='chat'){
   if(!g||m.roundId!==s.roundId)return false;
   const text=String(a.text||'').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,240);
   if(!text)return false;
-  s.chat.push({name:p.name,text,id:token(),player:i});if(s.chat.length>40)s.chat.shift();
+  s.chat.push({name:p.name,text,id:token(),player:i,memberId:p.id});if(s.chat.length>40)s.chat.shift();
  }else if(a.type==='kick'){
-  if(!p.host||g)return false;
-  const j=s.members.findIndex(x=>x.id===a.id&&!x.host);if(j<0)return false;s.members.splice(j,1);
+  if(!p.host||g&&m.roundId!==s.roundId)return false;
+  const j=s.members.findIndex(x=>x.id===a.id&&!x.host);if(j<0||g&&j<g.players.length)return false;s.members.splice(j,1);
  }else{
-  if(!g||m.roundId!==s.roundId||!['ready','swap','play','pickup','failedUp','blind'].includes(a.type))return false;
+  if(!g||i>=g.players.length||m.roundId!==s.roundId||!['ready','swap','play','pickup','failedUp','blind'].includes(a.type))return false;
   if(!CG.remoteAction(g,i,m))return false;
   // Keep bounded room state even in pathological games.
   if(g.phase==='play'&&g.moves>=2000){g.phase='done';g.loser=null;g.last='Stalemate. Round move limit reached.';g.events.push(g.last);g.lastMove=null;g.rev++}
@@ -73,7 +73,7 @@ async function cloudApi(db,op,b){
   const s=JSON.parse(row.cloud_state),rev=row.cloud_rev;
   if(op==='cloud-join'){
    if(b.fromList===true&&s.publicRoom!==true)return error('Room is now private. Use an invitation code.',403);
-   if(s.game)return error('Round already started',409);if(s.members.length>=CG.MAX_PLAYERS)return error('Room full',409);
+   if(s.game&&s.publicRoom===true)return error('Round already started',409);if(s.members.length>=CG.MAX_PLAYERS)return error('Room full',409);
    const p=cloudSeat(b.name);s.members.push(p);
    if(await cloudCommit(db,c,rev,s))return cloudResponse(s,s.members.length-1,rev+1,{code:c,token:p.key,host:false,name:p.name});
    continue
@@ -91,7 +91,7 @@ async function cloudApi(db,op,b){
   }
   if(op==='cloud-leave'){
    // Once dealt, any player can leave the page and resume the same seat.
-   if(s.game)return reply({ok:true});
+   if(s.game&&i<s.game.players.length)return reply({ok:true,retained:true});
    if(s.members[i].host){const q=await db.prepare('DELETE FROM rooms WHERE code=? AND cloud_rev=? AND cloud_state IS NOT NULL').bind(c,rev).run();if(q.meta.changes)return reply({ok:true});continue}
    s.members.splice(i,1);if(await cloudCommit(db,c,rev,s))return reply({ok:true});continue
   }
