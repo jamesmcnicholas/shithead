@@ -286,7 +286,7 @@ function select(c,zone){
   if(swap&&swap.zone!==zone){const a={type:'swap',hand:zone==='hand'?c.id:swap.id,up:zone==='up'?c.id:swap.id};swap=null;sendAction(a)}else{swap=swap?.id===c.id?null:{zone,id:c.id};renderGame()}return
  }
  if(state.phase!=='play'||zone!==state.zone)return;
- if(selected.includes(c.id))selected=selected.filter(id=>id!==c.id);else{const pool=zone==='hand'?state.hand:state.players[state.me].up;const first=pool.find(x=>x.id===selected[0]);if(first&&first.r!==c.r)selected=[];selected.push(c.id)}renderGame()
+ if(selected.includes(c.id))selected=selected.filter(id=>id!==c.id);else{const pool=zone==='hand'?state.hand:state.players[state.me].up;const first=pool.find(x=>x.id===selected[0]);const next=first&&first.r!==c.r?[c.id]:[...selected,c.id];if(state.turn!==state.me&&state.openingRank==null&&!state.options.some(group=>next.every(id=>group.includes(id))))return;selected=next}renderGame()
 }
 function stacks(p,el,own){
  el.replaceChildren();

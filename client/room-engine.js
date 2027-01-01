@@ -33,7 +33,7 @@ function canPlay(g,i,ids){
  const r=rank(cs[0]);return cs.every(c=>c.r===r)&&(E.fourOverride(g,r,cs.length)||(g.turn===i&&E.legalRank(g,r)))
 }
 function options(g,i){if(g.phase!=='play'||!live(g,i)||zone(g,i)==='down')return [];
- const groups={};for(const c of cards(g,i))(groups[c.r]??=[]).push(c.id);return Object.values(groups).filter(ids=>canPlay(g,i,ids))
+ return E.playGroups(cards(g,i),ids=>canPlay(g,i,ids))
 }
 // Encode two-deck positions compactly and losslessly so long rounds do not
 // make the persisted room exceed D1's row size. Old games retain their keys.

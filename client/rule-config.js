@@ -4,7 +4,7 @@ const E=root.Shithead;
 const KEY='shithead-rules-v1';
 const flags={
  fourBurn:{name:'Four of a kind burns',desc:'Four identical ranks in a row clear the pile.'},
- jumpIn:{name:'Jump in',desc:'Complete a four of a kind at any time, even out of turn.'},
+ jumpIn:{name:'Jump in',desc:'Complete a matching run already on the pile, even out of turn. Four or more cards from your hand must be played legally on your own turn.'},
  forcedPickup:{name:'Forced pickup only',desc:'You cannot pick up if you have a valid play.'},
  faceUpPickup:{name:'Take face-up cards',desc:'If none of your face-up cards can play, take one or more matching ranks with the pile.'},
  lowestOpens:{name:'Lowest card opens',desc:'After swaps, first eligible player to play the lowest rank opens (4, 5, … A, 2, 3).'}

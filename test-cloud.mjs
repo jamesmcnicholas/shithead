@@ -132,3 +132,21 @@ test('ten-player lobby enforces host-only deal settings, capacity, privacy and n
  const reduced={decks:1,handSize:1,tableSize:2};await action(h,(await get(h)).view,{type:'configureDeal',deal:reduced});const next=(await action(h,(await get(h)).view,{type:'again'})).view;assert.equal(next.stock,2);assert.equal(next.hand.length,1);assert.equal(next.players.length,10);assert.equal(next.players[2].losses,1);assert(next.players.every(p=>p.up.length===2&&p.downCount===2));
  const rejoined=await ok('cloud-resume',members[9]);assert.equal(rejoined.snapshot.view.me,9);assert.deepEqual(rejoined.snapshot.view.deal,reduced);
 });
+
+test('cloud authority rejects four-card jump-ins but accepts completion of a matching pile',async()=>{
+ const {db,req,ok,get,action,command}=await setup();
+ const h=await ok('cloud-create',{name:'Host',config:{lowestOpens:false}}),b=await ok('cloud-join',{code:h.code,name:'B'}),c=await ok('cloud-join',{code:h.code,name:'C'});
+ await action(h,null,{type:'deal'});
+ const s=JSON.parse(db.prepare('SELECT cloud_state FROM rooms WHERE code=?').get(h.code).cloud_state),E=globalThis.Shithead,g=s.game;
+ const pack=E.deck(),take=id=>pack.splice(pack.findIndex(card=>card.id===id),1)[0];
+ g.players.forEach(p=>{p.hand=[];p.up=[];p.down=[];p.ready=true});
+ const fours=['4♠','4♥','4♣','4♦'];g.players[1].hand=fours.map(take);
+ g.players[0].hand=[take('9♠')];g.players[2].hand=[take('9♥')];g.stock=[];g.pile=[take('14♠')];g.burned=pack;g.finished=[];g.phase='play';g.openingRank=null;g.turn=0;g.playToken='test-four-jump';
+ const save=()=>db.prepare('UPDATE rooms SET cloud_state=? WHERE code=?').run(JSON.stringify(s),h.code);save();
+ const reject=async()=>{const v=(await get(b)).view;assert.deepEqual(v.options,[]);assert.equal((await req('cloud-action',{...b,command:command(v,{type:'play',ids:fours})}))[0],409)};
+ await reject();g.turn=1;save();await reject();assert((await get(b)).view.canPickup);
+ g.turn=0;g.pile.push(g.players[1].hand.shift());g.pile.shift();save();
+ const v=(await get(b)).view;assert.deepEqual(v.options,[fours.slice(1)]);assert.deepEqual(v.minPlay,[3]);
+ const result=await action(b,v,{type:'play',ids:fours.slice(1)});assert.equal(result.view.pileCount,0);assert.equal(result.view.lastMove.kind,'burn');assert.equal(result.view.lastMove.player,1);
+ assert.equal((await get(c)).view.pileCount,0);
+});

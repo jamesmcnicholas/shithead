@@ -46,7 +46,23 @@ const total=p=>p.hand.length+p.up.length+p.down.length;
 const openingRank=players=>[4,5,6,7,8,9,10,11,12,13,14,2,3].find(r=>players.some(p=>p.hand.some(c=>c.r===r)))??null;
 function legalRank(g,r){const config=configOf(g),c=effectiveCard(g.pile,config);if(metaFor(r,config).any||!c)return true;const k=ruleFor(c.r,config),v=effective(g.pile,config);return k==='low'?r<=v:k==='lowStrict'?r<v:k==='match'?r===v:r>=v}
 const fourOf=(g,r,n)=>configOf(g).fourBurn&&run(g.pile,r)+n>=4;
-const fourOverride=(g,r,n)=>configOf(g).jumpIn&&fourOf(g,r,n);
+// A jump-in may complete a matching run already on the pile, never start
+// a burn with four (or more) cards from the player's own hand.
+const fourOverride=(g,r,n)=>configOf(g).jumpIn&&n>0&&n<4&&run(g.pile,r)>0&&fourOf(g,r,n);
+// With two decks a player may hold more than three of the same rank. Offer
+// the valid three-card subsets when the whole group is not playable.
+function playGroups(cs,canPlayIds){
+ const groups={};for(const c of cs)(groups[c.r]??=[]).push(c.id);
+ return Object.values(groups).flatMap(ids=>{
+  if(canPlayIds(ids))return [ids];
+  if(ids.length<4)return [];
+  const result=[];
+  for(let a=0;a<ids.length-2;a++)for(let b=a+1;b<ids.length-1;b++)for(let c=b+1;c<ids.length;c++){
+   const subset=[ids[a],ids[b],ids[c]];if(canPlayIds(subset))result.push(subset);
+  }
+  return result;
+ });
+}
 function canPlay(g,i,ids){
 if(g.phase!=='play'||g.winner!==null||!ids.length||new Set(ids).size!==ids.length)return false;
 const z=zone(g,i),cs=ids.map(id=>cards(g,i).find(c=>c.id===id));
@@ -86,13 +102,13 @@ emit(g,name(i)+(opening?' opened with ':jump?' jumped in with ':' played ')+cs.m
 }else{if(effect.reverse)g.direction=-(g.direction||1);g.turn=effect.again?i:effect.skip?(cs.length%2===1?i:1-i):1-i;const hint=effectHint(r,config,cs.length);emit(g,name(i)+(opening?' opened with ':jump?' jumped in with ':' played ')+cs.map(c=>label(c.r)+c.s).join(' ')+(hint?' · '+hint:'')+'.')}
 if(!finish(g,i))repeatCheck(g);return true
 }
-function options(g,i){const cs=cards(g,i);if(zone(g,i)==='down')return g.turn===i&&cs.length?[[cs[0].id]]:[];const groups={};for(const c of cs)(groups[c.r]??=[]).push(c.id);return Object.values(groups).filter(ids=>canPlay(g,i,ids))}
+function options(g,i){const cs=cards(g,i);if(zone(g,i)==='down')return g.turn===i&&cs.length?[[cs[0].id]]:[];return playGroups(cs,ids=>canPlay(g,i,ids))}
 function bot(g){const opts=options(g,1);if(!opts.length)return g.turn===1?(canFailUp(g,1)?failUp(g,1,cards(g,1).filter(c=>c.r===cards(g,1)[0].r).map(c=>c.id)):pickUp(g,1)):false;
 if(zone(g,1)==='down')return play(g,1,opts[0]);
 const score=ids=>{const r=cards(g,1).find(c=>c.id===ids[0]).r;
 return (fourOf(g,r,ids.length)?-50:0)+strength({r},configOf(g))-ids.length*2.5};
 opts.sort((a,b)=>score(a)-score(b));return play(g,1,opts[0])}
 function constraint(g){if(g.openingRank!=null)return 'Open with '+label(g.openingRank);const cfg=configOf(g),c=effectiveCard(g.pile,cfg),v=effective(g.pile,cfg);if(v===null)return 'Any card';const k=ruleFor(c.r,cfg);return k==='low'?label(v)+' or lower':k==='lowStrict'?'Below '+label(v):k==='match'?'Match '+label(v):label(v)+' or higher'}
-root.Shithead={SUITS,RANKS,RULES,FLAGS,DEFAULT_CONFIG,normalizeConfig,configOf,ruleFor,metaFor,effectHint,fourOf,fourOverride,label,special,deck,create,configure,swap,start,begin,effective,run,zone,cards,total,openingRank,legalRank,canPlay,play,pickUp,canPickUp,canFailUp,matchingCards,failUp,options,bot,constraint};
+root.Shithead={SUITS,RANKS,RULES,FLAGS,DEFAULT_CONFIG,normalizeConfig,configOf,ruleFor,metaFor,effectHint,fourOf,fourOverride,playGroups,label,special,deck,create,configure,swap,start,begin,effective,run,zone,cards,total,openingRank,legalRank,canPlay,play,pickUp,canPickUp,canFailUp,matchingCards,failUp,options,bot,constraint};
 if(typeof module!=='undefined')module.exports=root.Shithead;
 })(globalThis);

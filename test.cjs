@@ -6,12 +6,17 @@ let g=state([c(12)],[c(2),c(3),c(7),c(10)]);assert(!E.canPlay(g,0,[c(7).id]));as
 g=state([c(7)],[c(3),c(8)]);assert(E.play(g,0,[c(3).id]));assert.equal(E.effective(g.pile),7);assert(!E.legalRank(g,8));assert(E.legalRank(g,6));
 g=state([c(11)],[c(10)]);assert(E.play(g,0,[c(10).id]));assert.equal(g.pile.length,0);assert.equal(g.turn,0);
 g=state([c(7),c(7,'♥'),c(7,'♣')],[c(7,'♦')],1);assert(E.canPlay(g,0,[c(7,'♦').id]));assert(E.play(g,0,[c(7,'♦').id]));assert.equal(g.turn,0);assert.equal(g.burned.length,4);
-g=state([c(14)],[...E.SUITS.map(s=>c(4,s))],1);assert(E.play(g,0,g.players[0].hand.map(x=>x.id)));assert.equal(g.burned.length,5);assert.equal(g.turn,0);
+g=state([c(14)],E.SUITS.map(s=>c(4,s)),1);const fourIds=g.players[0].hand.map(x=>x.id);
+assert(!E.play(g,0,fourIds));assert.deepEqual(E.options(g,0),[]);
+g.turn=0;assert(!E.play(g,0,fourIds));assert(E.canPickUp(g,0));
+g.pile=[c(3)];assert(E.play(g,0,fourIds));assert.equal(g.burned.length,5);assert.equal(g.turn,0);
+g=state([c(4)],E.SUITS.map(s=>c(8,s)),1);assert(!E.play(g,0,g.players[0].hand.map(x=>x.id)));assert.deepEqual(E.options(g,0),[]);
+g=state([c(8)],[c(8,'♥'),c(8,'♣'),c(8,'♦')],1);assert(!E.canPlay(g,0,['8♥','8♣']));assert(E.play(g,0,['8♥','8♣','8♦']));assert.equal(g.burned.length,4);
 g=state([c(12)],[]);g.players[0].up=[];g.players[0].down=[c(4)];assert(E.play(g,0,[c(4).id]));assert.equal(g.players[0].hand.length,2);assert.equal(g.turn,1);
 // Pickups are forced only when no legal play exists, including specials and blind turns.
 for(const r of [2,3,10,12,13]){g=state([c(12,'♥')],[c(r)]);assert(!E.canPickUp(g,0));assert(!E.pickUp(g,0))}
 g=state([c(12)],[c(4)]);assert(E.canPickUp(g,0));assert(E.pickUp(g,0));assert.equal(g.pile.length,0);
-g=state([c(14)],E.SUITS.map(s=>c(4,s)));assert(!E.canPickUp(g,0));assert(!E.pickUp(g,0));
+g=state([c(14)],E.SUITS.map(s=>c(4,s)));assert(E.canPickUp(g,0));assert(E.pickUp(g,0));
 g=state([c(12)],[]);g.players[0].up=[];g.players[0].down=[c(4)];assert(!E.pickUp(g,0));assert(E.play(g,0,['4♠']));assert.equal(g.players[0].hand.length,2);
 // Starting rank is computed from hands after swaps, skipping 2/3 until necessary.
 g=E.create();g.players[0].hand=[c(2),c(5),c(12)];g.players[1].hand=[c(3),c(4),c(14)];startSolo(g);
