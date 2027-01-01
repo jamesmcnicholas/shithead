@@ -3,6 +3,10 @@
 function controls(s){
  const {phase,ready,swap,turn,rule,valid,selection,canPick,pileCount,canBlind,canJump,pending,otherName,out,doneLabel,doneStatus,multiplayer,host}=s;
  const result=(status,label,action=null,active=false)=>({status,label,action,active});
+ if(s.spectator){
+  const line=phase==='done'?(doneStatus||'Round complete'):phase==='setup'?'Players are preparing':phase==='countdown'?'Round starting':s.openingRank!=null?'First to play a '+({11:'J',12:'Q',13:'K',14:'A'}[s.openingRank]||s.openingRank)+' starts':otherName+'’s turn · '+rule;
+  return result(line,'Watching · Next round');
+ }
  if(phase==='countdown')return result(multiplayer?'Everyone is ready · Starting shortly':'Starting shortly','Get ready…');
  if(pending)return result('Sending move…','Sending…');
  if(phase==='setup'){
