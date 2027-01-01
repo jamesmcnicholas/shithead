@@ -106,3 +106,55 @@ for(const phase of ['setup','countdown','play','done']){
  const cue=UI.controls({...active,phase,spectator:true,turn:true,canJump:true,valid:true,host:true});
  assert.equal(cue.action,null);assert.match(cue.label,/Watching/);
 }
+
+assert.deepEqual(UI.hintParts('Your turn · 7 or lower','7 or lower'),[{text:'Your turn · 7 or '},{text:'lower',colour:'lower'},{text:''}]);
+assert.deepEqual(UI.hintParts('Higher’s turn · 9 or higher','9 or higher'),[{text:'Higher’s turn · 9 or '},{text:'higher',colour:'higher'},{text:''}]);
+assert.deepEqual(UI.hintParts('Your turn · Below 7','Below 7'),[{text:'Your turn · '},{text:'Below',colour:'lower'},{text:' 7'}]);
+assert.deepEqual(UI.hintParts('Lower’s turn · Match 7','Match 7'),[{text:'Lower’s turn · Match 7'}]);
+assert.deepEqual(UI.hintParts('Sending move…','7 or lower'),[{text:'Sending move…'}]);
+
+// Run sound cues against a Web Audio stand-in: gesture-gated, distinct,
+// suppress background audio and persist the mute choice.
+{
+ const vm=require('node:vm'),fs=require('node:fs'),listeners={},clicks={},prefs=new Map(),starts=[];
+ const param=()=>({value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}});
+ let contexts=0,context;
+ class Audio {
+  constructor(){contexts++;context=this;this.state='suspended';this.sampleRate=48000;this.currentTime=1;this.destination={}}
+  resume(){this.state='running';return Promise.resolve()}
+  suspend(){this.state='suspended';return Promise.resolve()}
+  createBuffer(){return {getChannelData:()=>new Float32Array(this.sampleRate)}}
+  createBufferSource(){return {connect(){},start(){starts.push('noise')},stop(){}}}
+  createOscillator(){return {frequency:param(),connect(){},start(){starts.push('tone')},stop(){}}}
+  createBiquadFilter(){return {frequency:param(),Q:param(),connect(){}}}
+  createGain(){return {gain:param(),connect(){}}}
+ }
+ const button={textContent:'',setAttribute(){},addEventListener:(k,v)=>clicks[k]=v};
+ const document={hidden:false,getElementById:()=>button,addEventListener:(k,v)=>listeners[k]=v};
+ const localStorage={getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)};
+ const world={AudioContext:Audio,document,localStorage};
+ vm.runInNewContext(fs.readFileSync('client/sound.js','utf8'), world);
+ const sound=world.GameSound;sound.wire();sound.play('play');assert.equal(contexts,0);
+ listeners.touchend();assert.equal(context.state,'running');
+ sound.play('play');sound.play('pickup');sound.play('burn');sound.play('turn');sound.play('countdown');
+ assert.deepEqual(starts,['noise','noise','noise','noise','noise','noise','noise','noise','tone','tone']);
+ document.hidden=true;sound.play('play');assert.equal(starts.length,10);document.hidden=false;
+ clicks.click();assert.equal(context.state,'suspended');assert.equal(button.textContent,'Sound: off');assert.equal(prefs.get('shithead-sound'),'off');listeners.click();sound.play('burn');assert.equal(starts.length,10);
+ clicks.click();assert.equal(context.state,'running');assert.equal(button.textContent,'Sound: on');sound.play('play');assert.equal(starts.length,12);
+ // Reload reads the same stored mute choice.
+ clicks.click();vm.runInNewContext(fs.readFileSync('client/sound.js','utf8'),world);world.GameSound.wire();assert.equal(button.textContent,'Sound: off');listeners.touchend();assert.equal(contexts,1);
+}
+console.log('Passed directional hint and sound preference tests.');
+
+// Gold hints are based on legal groups under actual house rules, not merely
+// the printed rank; a matching three-card run uses the entire pile.
+{
+ const g=state([c(12)],[c(10),c(4),c(7)]);
+ assert.deepEqual(E.burnableCards(g,E.cards(g,0),E.options(g,0)),['10♠']);
+ g.config=cfg({ranks:{10:'normal',4:'burn',7:'burnRank'}});
+ assert.deepEqual(E.burnableCards(g,E.cards(g,0),E.options(g,0)),['4♠']);
+ const card=(r,s)=>({r,s,id:r+s});
+ g.config=E.normalizeConfig(null);g.pile=['♠','♥','♣'].map(s=>card(7,s));g.players[0].hand=[card(7,'♦'),card(10,'♣')];g.turn=1;
+ assert.deepEqual(E.burnableCards(g,E.cards(g,0),E.options(g,0)),['7♦']);
+ g.config=cfg({jumpIn:false});assert.deepEqual(E.burnableCards(g,E.cards(g,0),E.options(g,0)),[]);
+}

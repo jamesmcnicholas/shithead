@@ -1,16 +1,16 @@
 'use strict';
 const E=Shithead,$=id=>document.getElementById(id);
 let settings=RuleConfig.load();
-let game,selected=[],swapChoice=null,timer=null,scored=false;
+let game,selected=[],swapChoice=null,timer=null,scored=false,burnIds=new Set();
 let motionNodes=[],motionTimers=[],motionHidden=[];
 let scores={wins:0,losses:0};try{scores=JSON.parse(localStorage.getItem('shithead-score')||'{"wins":0,"losses":0}')}catch{}
-function makeCard(c,{small=false,selected=false,dim=false,action=null,back=false}={}){
+function makeCard(c,{small=false,selected=false,dim=false,action=null,back=false,burn=false}={}){
 const el=document.createElement(action?'button':'div');
-el.className=(back?'card-back':'card')+(small?' small':'')+(action?' selectable':'')+(selected?' selected':'')+(dim?' dim':'');
+el.className=(back?'card-back':'card')+(small?' small':'')+(action?' selectable':'')+(selected?' selected':'')+(dim?' dim':'')+(burn?' burn-ready':'');
 if(c)el.dataset.cardId=c.id;
 if(action){el.type='button';el.addEventListener('click',action);}
 if(back){const suit=document.createElement('span');suit.textContent='♠';el.appendChild(suit);if(action)el.setAttribute('aria-label','Play blind card');return el;}
-if(['♥','♦'].includes(c.s))el.classList.add('red');el.setAttribute('aria-label',E.label(c.r)+c.s+(E.special(c.r,settings)?', '+E.special(c.r,settings):''));if(action)el.setAttribute('aria-pressed',String(selected));
+if(['♥','♦'].includes(c.s))el.classList.add('red');el.setAttribute('aria-label',E.label(c.r)+c.s+(E.special(c.r,settings)?', '+E.special(c.r,settings):'')+(burn?', can burn pile':''));if(action)el.setAttribute('aria-pressed',String(selected));
 el.innerHTML='<span class="corner">'+E.label(c.r)+'<span>'+c.s+'</span></span><span class="suit">'+c.s+'</span><span class="corner bottom">'+E.label(c.r)+'<span>'+c.s+'</span></span>';return el;
 }
 function select(c){
@@ -33,7 +33,7 @@ if(revealed){
 const n=Math.max(p.up.length,p.down.length);
 for(let j=0;j<n;j++){const el=document.createElement('div');el.className='table-stack'+(p.down[j]?' has-back':'');
 if(p.down[j]){const back=makeCard(p.down[j],{small:true,back:true,action:i===0&&z==='down'&&game.turn===0&&game.phase==='play'?()=>select(p.down[j]):null});back.dataset.blind=j;el.appendChild(back)}
-if(p.up[j]){const c=p.up[j];const can=i===0&&(game.phase==='setup'||(game.phase==='play'&&z==='up'));el.appendChild(makeCard(c,{small:true,selected:selected.includes(c.id)||swapChoice?.id===c.id,dim:can&&game.phase==='play'&&!canSelect(c),action:can?()=>selectUp(c):null}))}
+if(p.up[j]){const c=p.up[j];const can=i===0&&(game.phase==='setup'||(game.phase==='play'&&z==='up'));el.appendChild(makeCard(c,{small:true,selected:selected.includes(c.id)||swapChoice?.id===c.id,dim:can&&game.phase==='play'&&!canSelect(c),action:can?()=>selectUp(c):null,burn:can&&burnIds.has(c.id)}))}
 container.appendChild(el)}
 if(!n){const e=document.createElement('span');e.className='hand-empty';e.textContent='Table cleared';container.appendChild(e)}
 }
@@ -49,7 +49,7 @@ function showEndReveals(){
 }
 function canSelect(c){if(game.phase==='setup'||E.canFailUp(game,0))return true;const opts=E.options(game,0);return opts.some(ids=>ids.includes(c.id));}
 function render(){
-const p=game.players[0],op=game.players[1],z=E.zone(game,0),phase=game.phase;$('configBtn').hidden=phase!=='setup';
+const p=game.players[0],op=game.players[1],z=E.zone(game,0),phase=game.phase;const options=E.options(game,0);burnIds=new Set(z==='down'?[]:E.burnableCards(game,E.cards(game,0),options));$('configBtn').hidden=phase!=='setup';
 $('wins').textContent=scores.wins;$('losses').textContent=scores.losses;TableUI.updateStock(game.stock.length);$('burnCount').textContent=game.burned.length;
 $('burnPile').classList.toggle('active',game.burned.length>0);$('burnCards').replaceChildren(...game.burned.slice(-2).map(c=>makeCard(c)));
 $('opText').textContent=op.hand.length+' in hand · '+E.total(op)+' left';$('myText').textContent=p.hand.length+' in hand · '+E.total(p)+' left';
@@ -58,9 +58,9 @@ tableCards(1,$('opUp'));tableCards(0,$('myUp'));$('pile').replaceChildren();
 if(game.pile.length){for(const c of game.pile.slice(-2))$('pile').appendChild(makeCard(c));}else $('pile').textContent='—';
 $('pileCount').textContent=game.pile.length+' IN PILE';
 $('hand').replaceChildren();$('hand').classList.toggle('many',p.hand.length>4);$('handLabel').textContent=z==='up'&&phase==='play'?'FACE-UP PHASE':z==='down'&&phase==='play'?'BLIND PHASE':'YOUR HAND';$('selectCount').textContent=selected.length?selected.length+' SELECTED':'';
-for(const c of p.hand)$('hand').appendChild(makeCard(c,{selected:selected.includes(c.id)||swapChoice?.id===c.id,dim:phase==='play'&&!canSelect(c),action:['setup','play'].includes(phase)?()=>select(c):null}));
+for(const c of p.hand)$('hand').appendChild(makeCard(c,{selected:selected.includes(c.id)||swapChoice?.id===c.id,dim:phase==='play'&&!canSelect(c),action:['setup','play'].includes(phase)?()=>select(c):null,burn:z==='hand'&&burnIds.has(c.id)}));
 if(!p.hand.length){const e=document.createElement('div');e.className='hand-empty';e.textContent=z==='up'?(E.canFailUp(game,0)?'No cards in hand':'Play one or more face-up cards.'):z==='down'?'Tap a face-down card to reveal it.':'No cards in hand';$('hand').appendChild(e)}
-const valid=E.canPlay(game,0,selected),options=E.options(game,0);
+const valid=E.canPlay(game,0,selected);
 TableUI.rehidePickup();TableUI.update({phase,countdownUntil:game.countdownUntil,openingRank:game.openingRank,swap:!!swapChoice,turn:game.turn===0,rule:E.constraint(game),valid,selection:selected.length,canPick:E.canPickUp(game,0),canFailUp:E.canFailUp(game,0),pileCount:game.pile.length,canBlind:z==='down',canJump:options.length>0,otherName:'Opponent',doneStatus:game.winner==='draw'?'Stalemate':game.winner===0?'You win':'Round complete'});
 if($('logDialog').open)renderLog();
 if(phase==='done'&&!scored){scored=true;if(game.winner!=='draw')scores[game.winner===0?'wins':'losses']++;try{localStorage.setItem('shithead-score',JSON.stringify(scores))}catch{}$('wins').textContent=scores.wins;$('losses').textContent=scores.losses;$('endTitle').textContent=game.winner==='draw'?'Stalemate.':game.winner===0?'You win.':'You’re the shithead.';$('endSymbol').textContent=game.winner===0?'♠':'♣';$('endText').textContent='You burned '+game.burns[0]+' pile'+(game.burns[0]===1?'':'s')+' in '+game.moves+' moves.';showEndReveals();if(!$('endDialog').open){const ended=game;if(game.lastBlind&&!game.lastBlind.failed)later(()=>{if(game===ended&&!$('endDialog').open)$('endDialog').showModal()},1250);else $('endDialog').showModal();}}
@@ -140,7 +140,7 @@ function animatePickup(i,before){
 }
 function performBot(){
  clearMotion();const before=game.burned.length,pastPile=[...game.pile],pickup=capturePickup(1),moves=game.moves;selected=[];
- E.bot(game);render();if(game.moves!==moves&&game.lastPickup)animatePickup(1,pickup);else if(game.moves!==moves&&game.lastBlind){const b=game.lastBlind,o=pickup.blindOrigins.get(b.index),delay=TableUI.blindFlip({c:b.card,origin:o,makeCard:c=>makeCard(c),makeBack:()=>makeCard(null,{back:true})});playMotion([b.card],[o],pastPile,game.burned.slice(before),delay)}else playMotion([],[],pastPile,game.burned.slice(before));schedule();
+ E.bot(game);if(game.moves!==moves)GameSound.play(game.lastPickup?'pickup':game.burned.length>before?'burn':'play');render();if(game.moves!==moves&&game.lastPickup)animatePickup(1,pickup);else if(game.moves!==moves&&game.lastBlind){const b=game.lastBlind,o=pickup.blindOrigins.get(b.index),delay=TableUI.blindFlip({c:b.card,origin:o,makeCard:c=>makeCard(c),makeBack:()=>makeCard(null,{back:true})});playMotion([b.card],[o],pastPile,game.burned.slice(before),delay)}else playMotion([],[],pastPile,game.burned.slice(before));schedule();
 }
 function schedule(){clearTimeout(timer);if(game.phase==='countdown'){const round=game;timer=setTimeout(()=>{if(game!==round)return;if(E.begin(game)){selected=[];swapChoice=null;render()}schedule()},Math.max(0,game.countdownUntil-Date.now()));return}if(game.phase!=='play')return;
 if(game.openingRank!=null){if(E.options(game,1).length)timer=setTimeout(performBot,E.options(game,0).length?2300:1300);return}
@@ -151,7 +151,7 @@ function commit(ids){
  const played=ids.map(id=>E.cards(game,0).find(c=>c.id===id)).filter(Boolean);
  const from=played.map(c=>cardRect(c.id)),before=game.burned.length,pastPile=[...game.pile],pickup=capturePickup(0);
  if(E.play(game,0,ids)){
- clearMotion();selected=[];render();
+ clearMotion();selected=[];GameSound.play(game.lastPickup?'pickup':game.burned.length>before?'burn':'play');render();
  const burned=game.burned.slice(before);
  // A failed blind card is picked up rather than played onto the pile.
  if(game.lastPickup)animatePickup(0,pickup);else if(burned.length||played.every(c=>game.pile.some(x=>x.id===c.id))){const b=game.lastBlind,delay=b?TableUI.blindFlip({c:b.card,origin:from[0],makeCard:c=>makeCard(c),makeBack:()=>makeCard(null,{back:true})}):0;playMotion(played,from,pastPile,burned,delay)}
@@ -162,8 +162,8 @@ function fresh(){clearTimeout(timer);clearMotion();if($('endDialog').open)$('end
 $('play').addEventListener('click',()=>{switch($('play').dataset.action){
  case 'start':E.start(game);selected=[];swapChoice=null;render();schedule();break;
  case 'again':fresh();break;
- case 'pickup':{const before=capturePickup(0);if(E.pickUp(game,0)){clearMotion();selected=[];render();animatePickup(0,before);schedule()}break}
- case 'failedUp':{const before=capturePickup(0);if(E.failUp(game,0,selected)){clearMotion();selected=[];render();animatePickup(0,before);schedule()}break}
+ case 'pickup':{const before=capturePickup(0);if(E.pickUp(game,0)){GameSound.play('pickup');clearMotion();selected=[];render();animatePickup(0,before);schedule()}break}
+ case 'failedUp':{const before=capturePickup(0);if(E.failUp(game,0,selected)){GameSound.play('pickup');clearMotion();selected=[];render();animatePickup(0,before);schedule()}break}
  case 'jump':if(game.phase==='play'&&game.openingRank==null&&game.turn!==0)TableUI.chooseJump(E.options(game,0),selected,ids=>{if(game.phase==='play'&&game.openingRank==null&&game.turn!==0&&E.canPlay(game,0,ids))commit(ids)});break;
  case 'play':commit(selected);break;
 }});
